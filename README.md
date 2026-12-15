@@ -57,6 +57,16 @@ Laravel 12 (PHP 8.2), MySQL, Blade + Bootstrap 5, Leaflet, Laravel Sanctum, PHPU
 3. Set the price, condition, and course code (if applicable), then publish the listing.
 4. Manage your listings under **My Listings** and mark an order as completed once you meet the buyer and receive cash.
 
+### Buyer
+1. Browse or search the catalogue by title, author, ISBN, or course code, and filter by category or sort by price.
+2. Open a listing and click *Book* to place an order.
+3. Choose a campus meetup point to view the distance and route on the map.
+4. Meet on campus to pay in cash, then rate the seller once the order is completed.
+
+### Admin
+1. Open the *Admin* dashboard to view overall system activity.
+2. Manage users, listings, orders, and the book catalogue from the admin navigation menu.
+
 ## Notes
 
 - Payment is cash at the meetup; there is no payment gateway.
