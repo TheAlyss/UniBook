@@ -4,16 +4,27 @@ A second-hand book marketplace for UiTM Perlis (Arau Campus) students, built for
 
 Students sell any used book (textbooks, references, novels, religious books, UiTM modules). A seller takes a photo of the book; UniBook reads the cover and finds the book details from book APIs. Buyers search by title, author, ISBN or course code, book a copy, and meet on campus to pay in cash.
 
+## Team Members
+
+| Name | Role | Module |
+| --- | --- | --- |
+| Muhamad Aiman Bin Zulmahjedi | Scan, Listing and Admin Developer | A: Scan & Listing, Admin |
+| Muhammad Danial Haziq Bin Hermansyah | Catalogue and Search Developer | B: Catalogue |
+| Muhammad Ammar Bin Saifuddin | Order Management Developer | C: Orders |
+| Meor Zairulafzan Bin Zainal | Maps and Routes Developer | D: Maps & Routes |
+
 ## Features
 
 - **Scan & Listing:** photo scan (OCR), book lookup, auto-filled listing form, cover selection.
 - **Catalogue:** one search box (title, author, ISBN, course code) with category filter and price sort.
-- **Orders & Meetups:** booking, campus meetup points with distance and route on a map, order status, seller ratings.
-- **REST API** with token authentication for all three modules.
+- **Orders:** booking, meetup point and time, order status, seller ratings.
+- **Maps & Routes:** campus meetup points sorted by distance, with the route on a map.
+- **Admin:** manage users, listings, orders and the book catalogue.
+- **REST API** with token authentication for all four modules.
 
 ## Architecture
 
-One Laravel application (modular monolith) with three modules behind one gateway (Sanctum tokens, rate limiting, one JSON response format `{success, message, data}`). Each external API is called by exactly one service class in `app/Services`.
+One Laravel application (modular monolith) with four modules behind one gateway (Sanctum tokens, rate limiting, one JSON response format `{success, message, data}`). Each external API is called by exactly one service class in `app/Services`.
 
 | External API | Used for | Service class |
 | --- | --- | --- |
@@ -34,8 +45,9 @@ Laravel 12 (PHP 8.2), MySQL, Blade + Bootstrap 5, Leaflet, Laravel Sanctum, PHPU
 | --- | --- | --- |
 | Gateway | `POST /api/login`, `POST /api/logout`, `GET /api/me` | Token login |
 | A Scan & Listing | `POST /api/listings/scan`, `POST /api/listings` | Photo to book suggestions; create a listing |
-| B Catalogue | `GET /api/listings?q=&category=`, `PUT/DELETE /api/listings/{id}` | Search, update, delete |
-| C Orders | `POST /api/orders`, `PUT /api/orders/{id}`, `POST /api/meetups`, `GET /api/meetups/{id}/route` | Book, complete/cancel/rate, meetup point, route |
+| B Catalogue | `GET /api/listings?q=&category=`, `GET/PUT/DELETE /api/listings/{id}` | Search, view, update, delete |
+| C Orders | `GET/POST /api/orders`, `GET/PUT /api/orders/{id}`, `POST /api/meetups` | Book, view, complete/cancel/rate, set meetup |
+| D Maps & Routes | `GET /api/meetups/suggest`, `GET /api/meetups/{id}/route` | Suggested meetup points, route |
 
 ## Notes
 
