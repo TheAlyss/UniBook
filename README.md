@@ -49,6 +49,23 @@ Laravel 12 (PHP 8.2), MySQL, Blade + Bootstrap 5, Leaflet, Laravel Sanctum, PHPU
 | C Orders | `GET/POST /api/orders`, `GET/PUT /api/orders/{id}`, `POST /api/meetups` | Book, view, complete/cancel/rate, set meetup |
 | D Maps & Routes | `GET /api/meetups/suggest`, `GET /api/meetups/{id}/route` | Suggested meetup points, route |
 
+## User guide
+
+### Seller
+1. Register or log in to your account.
+2. Go to **Sell a Book** and upload a photo of the book cover (OCR + book lookup will auto-fill the details, or enter them manually).
+3. Set the price, condition, and course code (if applicable), then publish the listing.
+4. Manage your books under **My Listings** and mark an order as completed once you meet the buyer and receive cash.
+
+### Buyer
+1. Browse or search the catalogue by title, author, ISBN, or course code, and filter by category or sort by price.
+2. Open a listing and click **Book** to place an order.
+3. Choose a campus meetup point to view the distance and route on the map.
+4. Meet on campus to pay in cash, then rate the seller once the order is completed.
+
+### Admin
+- Access the **Admin** area to view the dashboard and manage users, listings, orders, and the book catalogue.
+
 ## Notes
 
 - Payment is cash at the meetup; there is no payment gateway.
