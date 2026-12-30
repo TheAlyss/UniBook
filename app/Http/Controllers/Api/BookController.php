@@ -8,7 +8,6 @@ use App\Http\Resources\BookResource;
 use App\Models\Book;
 use App\Services\BookLookupService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -52,12 +51,12 @@ class BookController extends Controller
             if ($match) {
                 $source = $match['source_key'];
                 $bookId = $match['book_id'] ?? null;
-                $found = array_filter(Arr::only($match, ['title', 'author', 'edition', 'publisher', 'published_year']), 'filled');
+                $data = BookLookupService::withSourceDetails($data, $match);
                 // A cover and its source always go together: the student's own cover, or the one found.
-                $cover = filled($data['cover_url'] ?? null)
-                    ? ['cover_url' => $data['cover_url'], 'cover_source' => $data['cover_source'] ?? null]
-                    : ['cover_url' => $match['cover_path'] ?? $match['cover_url'] ?? null, 'cover_source' => $match['cover_source'] ?? null];
-                $data = $found + $cover + $data;
+                if (blank($data['cover_url'] ?? null)) {
+                    $data['cover_url'] = $match['cover_path'] ?? $match['cover_url'] ?? null;
+                    $data['cover_source'] = $match['cover_source'] ?? null;
+                }
             }
         }
         if (empty($data['title'])) {

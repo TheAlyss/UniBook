@@ -151,6 +151,45 @@ class ApiCrudTest extends TestCase
             ->assertJsonPath('data.cover_source', 'google_books');
     }
 
+    public function test_post_books_treats_isbn_10_and_isbn_13_as_the_same_book(): void
+    {
+        $this->fakeGoogleBook();
+        Book::create(['title' => 'RESTful Web APIs', 'isbn' => '9781449358068', 'source' => 'google_books']);
+        Sanctum::actingAs(User::factory()->create());
+
+        $this->postJson('/api/books', ['isbn' => '1449358063'])->assertOk();
+
+        $this->assertSame(1, Book::count());
+    }
+
+    public function test_post_listings_keeps_the_sellers_title_out_of_the_catalogue(): void
+    {
+        $this->fakeGoogleBook();
+        Sanctum::actingAs(User::factory()->create());
+
+        $this->postJson('/api/listings', [
+            'isbn' => '9781449358068', 'title' => 'REST book (cheap!)', 'book_source' => 'manual',
+            'category' => 'Textbook', 'price' => 30, 'condition' => 'Good',
+        ])->assertCreated()->assertJsonPath('data.title', 'REST book (cheap!)');
+
+        $book = Book::sole();
+        $this->assertSame(['RESTful Web APIs', 'google_books'], [$book->title, $book->source]);
+    }
+
+    public function test_post_listings_without_isbn_cannot_claim_an_online_source(): void
+    {
+        Http::fake();
+        Sanctum::actingAs(User::factory()->create());
+
+        $this->postJson('/api/listings', [
+            'title' => 'Made-up book', 'book_source' => 'google_books',
+            'category' => 'Others', 'price' => 10, 'condition' => 'Good',
+        ])->assertCreated();
+
+        $this->assertSame('manual', Book::sole()->source);
+        Http::assertNothingSent();
+    }
+
     public function test_post_books_does_not_add_the_same_book_twice(): void
     {
         $book = $this->makeBook();

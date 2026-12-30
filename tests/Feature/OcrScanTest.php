@@ -358,6 +358,11 @@ class OcrScanTest extends TestCase
     public function test_listing_can_be_posted_with_the_open_library_cover_chosen_by_the_seller(): void
     {
         // "Wrong cover?": the seller replaced the Google Books picture with the Open Library one.
+        Http::fake(['www.googleapis.com/*' => Http::response(['items' => [['volumeInfo' => [
+            'title' => 'Clean Code',
+            'industryIdentifiers' => [['type' => 'ISBN_13', 'identifier' => '9780132350884']],
+            'imageLinks' => ['thumbnail' => 'http://books.google.com/wrong.jpg'],
+        ]]]])]);
         $user = User::factory()->create();
         $url = 'https://covers.openlibrary.org/b/isbn/9780132350884-M.jpg?default=false';
 
@@ -369,6 +374,7 @@ class OcrScanTest extends TestCase
         $listing = $user->listings()->firstOrFail();
         $this->assertSame($url, $listing->cover_url);
         $this->assertSame('open_library', $listing->cover_source);
+        $this->assertSame($url, $listing->book->cover_url); // the seller's choice, not Google's wrong picture
     }
 
     public function test_fake_cover_paths_are_rejected(): void

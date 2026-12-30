@@ -135,6 +135,30 @@ class BookLookupService
     }
 
     /**
+     * The details to save in the catalogue for a book found by ISBN. The catalogue is shared, so
+     * what the source knows always wins; the user's own values only fill in what it does not know.
+     * The cover is left as it is in $data.
+     */
+    public static function withSourceDetails(array $data, array $match): array
+    {
+        $known = array_flip(['isbn', 'title', 'author', 'edition', 'publisher', 'published_year']);
+
+        return array_filter(array_intersect_key($match, $known), 'filled') + $data;
+    }
+
+    /**
+     * Saves the book behind a new listing. The listing keeps the seller's own wording, but a book is
+     * saved as "google_books" or "open_library" only with the details that source really gave
+     * ($match = the book found by ISBN). A book that could not be checked is saved as "manual".
+     */
+    public function rememberListing(array $data, ?array $match, ?string $source, ?int $bookId): ?Book
+    {
+        return $match
+            ? $this->remember(self::withSourceDetails($data, $match), $match['source_key'], $match['book_id'] ?? null)
+            : $this->remember($data, $source === 'catalog' ? 'catalog' : 'manual', $bookId);
+    }
+
+    /**
      * Saves the book behind a listing in the catalogue so the next seller finds it at step 1.
      * $source: catalog (chosen from our table), google_books, open_library, or manual (typed / OCR).
      */

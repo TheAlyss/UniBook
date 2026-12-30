@@ -110,8 +110,14 @@ class ListingController extends Controller
     public function store(ListingRequest $request, BookLookupService $lookup)
     {
         $data = $request->listingData();
+        $source = $request->input('book_source');
+        // Picked from Google Books / Open Library: the seller may have changed the title in the form,
+        // so the catalogue takes the details from the source itself, by ISBN.
+        $match = ! empty($data['isbn']) && in_array($source, ['google_books', 'open_library'], true)
+            ? ($lookup->lookup($data['isbn'])['matches'][0] ?? null)
+            : null;
         // Keep the book in our catalogue (source = manual when typed in or auto-filled from OCR).
-        $book = $lookup->remember($data, $request->input('book_source'), $request->integer('book_id') ?: null);
+        $book = $lookup->rememberListing($data, $match, $source, $request->integer('book_id') ?: null);
         $listing = $request->user()->listings()->create($data + ['book_id' => $book?->id]);
 
         return redirect()

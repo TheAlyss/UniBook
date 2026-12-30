@@ -208,6 +208,43 @@ class BookLookupServiceTest extends TestCase
             ->assertJsonPath('results.0.edition', 'Level 1');
     }
 
+    public function test_a_title_edited_by_the_seller_stays_on_the_listing_only(): void
+    {
+        Http::fake([self::GOOGLE => Http::response(['items' => [$this->volume('Clean Code', '9780132350884', 'http://books.google.com/c.jpg')]])]);
+        $user = User::factory()->create();
+
+        // The seller picked the Google Books result, then changed the title in the form.
+        $this->actingAs($user)->post(route('listings.store'), [
+            'title' => 'Clean Code + free notes', 'isbn' => '9780132350884', 'book_source' => 'google_books',
+            'category' => 'Textbook', 'price' => 30, 'condition' => 'Good',
+        ])->assertSessionHasNoErrors();
+
+        $book = Book::sole();
+        $this->assertSame(['Clean Code', 'google_books'], [$book->title, $book->source]);
+        $listing = $user->listings()->sole();
+        $this->assertSame(['Clean Code + free notes', $book->id], [$listing->title, $listing->book_id]);
+
+        // The next seller who searches this ISBN gets the real title.
+        $this->getJson(route('listings.lookup', ['q' => '9780132350884']))
+            ->assertOk()
+            ->assertJsonPath('source', 'catalog')
+            ->assertJsonPath('results.0.title', 'Clean Code');
+    }
+
+    public function test_listing_is_still_posted_when_the_book_cannot_be_checked_online(): void
+    {
+        Http::fake(['*' => Http::response([], 503)]);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->post(route('listings.store'), [
+            'title' => 'Clean Code', 'isbn' => '9780132350884', 'book_source' => 'google_books',
+            'category' => 'Textbook', 'price' => 30, 'condition' => 'Good',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(1, $user->listings()->count());
+        $this->assertSame('manual', Book::sole()->source);
+    }
+
     public function test_remember_never_overwrites_existing_catalogue_details(): void
     {
         $book = Book::create(['isbn' => '9780132350884', 'title' => 'Clean Code', 'author' => 'Robert C. Martin', 'source' => 'google_books']);

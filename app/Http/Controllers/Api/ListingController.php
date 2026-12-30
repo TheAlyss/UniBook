@@ -100,15 +100,12 @@ class ListingController extends Controller
     public function store(ListingRequest $request, BookLookupService $lookup)
     {
         $data = $request->listingData();
-        $source = $request->input('book_source');
-        $bookId = $request->integer('book_id') ?: null;
+        $match = null;
 
         if (! empty($data['isbn'])) {
             $match = $lookup->lookup($data['isbn'])['matches'][0] ?? null;
             if ($match) {
                 $data = $this->fillFrom($data, $match, overwrite: false);
-                $source ??= $match['source_key'];
-                $bookId ??= $match['book_id'] ?? null;
             }
         }
         if (empty($data['title'])) {
@@ -117,7 +114,7 @@ class ListingController extends Controller
             ]);
         }
 
-        $book = $lookup->remember($data, $source, $bookId);
+        $book = $lookup->rememberListing($data, $match, $request->input('book_source'), $request->integer('book_id') ?: null);
         $listing = $request->user()->listings()->create($data + ['book_id' => $book?->id]);
 
         return $this->ok(new ListingResource($listing->load('user')), 'Listing created.', 201);
