@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
  *
  *   place()      available listing -> order "pending", listing "reserved"
  *   setMeetup()  meetup point + time (Nominatim for place names, OSRM for distance)
+ *   removeMeetup()  takes the meetup off a booked order (the order itself stays booked)
  *   complete()   SELLER confirms the meetup happened and cash was received -> "completed", listing "sold"
  *   cancel()     buyer or seller, while pending -> "cancelled", listing "available" again
  *   rate()       BUYER rates the seller after the order is completed
@@ -110,6 +111,19 @@ class OrderService
         ]);
 
         return [$meetup, $meetup->wasRecentlyCreated];
+    }
+
+    /** Buyer or seller, while the order is still booked. */
+    public function removeMeetup(Meetup $meetup, User $user): void
+    {
+        if (! $meetup->order->isParty($user)) {
+            throw new OrderException('You can only arrange meetups for your own orders.', 403);
+        }
+        if ($meetup->order->status !== 'pending') {
+            throw new OrderException('The meetup can only be removed while the order is still booked.');
+        }
+
+        $meetup->delete();
     }
 
     /**

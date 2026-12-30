@@ -1,7 +1,7 @@
 {
     "info": {
         "name": "UniBook API (ICT651)",
-        "description": "End-to-end test of the UniBook REST API: login -> scan -> create listing -> search -> update -> order -> meetup (Nominatim) -> route (OSRM) -> seller completes -> buyer rates -> delete.\n\nRun the folders in order (Collection Runner or `postman collection run`). Uses the seeded users (password: `password`). Payment is cash at the meetup, so there is no payment step.",
+        "description": "End-to-end test of the UniBook REST API: login -> scan -> create listing -> update -> search -> catalogue books -> order with meetup (Nominatim) -> cancel -> order again -> meetup -> route (OSRM) -> seller completes -> buyer rates -> delete.\n\nRun the folders in order (Collection Runner or `postman collection run`). Uses the seeded users (password: `password`). Fill in the collection variables adminEmail and adminPassword with a local admin account (php artisan unibook:make-admin) before running, and do not save them in the repository. Payment is cash at the meetup, so there is no payment step.",
         "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
     },
     "variable": [
@@ -20,6 +20,14 @@
         {
             "key": "password",
             "value": "password"
+        },
+        {
+            "key": "adminEmail",
+            "value": ""
+        },
+        {
+            "key": "adminPassword",
+            "value": ""
         }
     ],
     "event": [
@@ -120,6 +128,35 @@
                                 "exec": [
                                     "pm.test('200 OK', () => pm.response.to.have.status(200));",
                                     "pm.collectionVariables.set('buyerToken', pm.response.json().data.token);"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Login as admin (fill in adminEmail and adminPassword first)",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\",\n  \"device_name\": \"postman\"\n}"
+                        },
+                        "url": "{{baseUrl}}/api/login"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                                    "pm.collectionVariables.set('adminToken', pm.response.json().data.token);"
                                 ]
                             }
                         }
@@ -265,6 +302,97 @@
                             }
                         }
                     ]
+                },
+                {
+                    "name": "A4. GET /api/listings/mine (every listing of the seller)",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{sellerToken}}"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/api/listings/mine"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                                    "const ids = pm.response.json().data.map(l => l.id);",
+                                    "pm.test('New listing is in my listings', () => pm.expect(ids).to.include(Number(pm.collectionVariables.get('listingId'))));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "A5. PUT /api/listings/{id} (change price)",
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{sellerToken}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"price\": 40\n}"
+                        },
+                        "url": "{{baseUrl}}/api/listings/{{listingId}}"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                                    "pm.test('Price updated', () => pm.expect(pm.response.json().data.price).to.eql(40));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "A6. PUT /api/listings/{id} by another user (403)",
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{buyerToken}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"price\": 1\n}"
+                        },
+                        "url": "{{baseUrl}}/api/listings/{{listingId}}"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('403 Forbidden', () => pm.response.to.have.status(403));"
+                                ]
+                            }
+                        }
+                    ]
                 }
             ]
         },
@@ -318,7 +446,7 @@
                     ]
                 },
                 {
-                    "name": "B1b. GET /api/listings/{id} (listing + Google Books details)",
+                    "name": "B2. GET /api/listings/{id} (listing + Google Books details)",
                     "request": {
                         "method": "GET",
                         "header": [
@@ -346,86 +474,16 @@
                                 "type": "text/javascript",
                                 "exec": [
                                     "pm.test('200 OK', () => pm.response.to.have.status(200));",
-                                    "const data = pm.response.json().data;",
-                                    "pm.test('Returns the listing', () => pm.expect(data.id).to.eql(Number(pm.collectionVariables.get('listingId'))));",
-                                    "pm.test('Has book_info from Google Books', () => { pm.expect(data).to.have.property('book_info'); pm.expect(data.book_info).to.not.be.null; pm.expect(data.book_info.source).to.eql('Google Books'); });"
+                                    "const d = pm.response.json().data;",
+                                    "pm.test('Returns the listing', () => pm.expect(d.id).to.eql(Number(pm.collectionVariables.get('listingId'))));",
+                                    "pm.test('Has book_info from Google Books', () => { pm.expect(d).to.have.property('book_info'); pm.expect(d.book_info).to.not.be.null; pm.expect(d.book_info.source).to.eql('Google Books'); });"
                                 ]
                             }
                         }
                     ]
                 },
                 {
-                    "name": "B2. PUT /api/listings/{id} (change price)",
-                    "request": {
-                        "method": "PUT",
-                        "header": [
-                            {
-                                "key": "Authorization",
-                                "value": "Bearer {{sellerToken}}"
-                            },
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json"
-                            }
-                        ],
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n  \"price\": 40\n}"
-                        },
-                        "url": "{{baseUrl}}/api/listings/{{listingId}}"
-                    },
-                    "event": [
-                        {
-                            "listen": "test",
-                            "script": {
-                                "type": "text/javascript",
-                                "exec": [
-                                    "pm.test('200 OK', () => pm.response.to.have.status(200));",
-                                    "pm.test('Price updated', () => pm.expect(pm.response.json().data.price).to.eql(40));"
-                                ]
-                            }
-                        }
-                    ]
-                },
-                {
-                    "name": "B3. PUT /api/listings/{id} by another user (403)",
-                    "request": {
-                        "method": "PUT",
-                        "header": [
-                            {
-                                "key": "Authorization",
-                                "value": "Bearer {{buyerToken}}"
-                            },
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json"
-                            }
-                        ],
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n  \"price\": 1\n}"
-                        },
-                        "url": "{{baseUrl}}/api/listings/{{listingId}}"
-                    },
-                    "event": [
-                        {
-                            "listen": "test",
-                            "script": {
-                                "type": "text/javascript",
-                                "exec": [
-                                    "pm.test('403 Forbidden', () => pm.response.to.have.status(403));"
-                                ]
-                            }
-                        }
-                    ]
-                }
-            ]
-        },
-        {
-            "name": "C. Orders (member C) - cash at the meetup",
-            "item": [
-                {
-                    "name": "C1. POST /api/orders (buyer books the listing)",
+                    "name": "B3. POST /api/books (ISBN only, details from Google Books)",
                     "request": {
                         "method": "POST",
                         "header": [
@@ -440,11 +498,176 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"listing_id\": {{listingId}},\n  \"note\": \"Postman test booking\"\n}"
+                            "raw": "{\n  \"isbn\": \"978-0-321-12521-7\"\n}"
+                        },
+                        "url": "{{baseUrl}}/api/books"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('201 Created, or 200 if the book was already there', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                                    "const d = pm.response.json().data;",
+                                    "pm.test('Title filled from the book API', () => pm.expect(d.title).to.include('Domain'));",
+                                    "pm.collectionVariables.set('bookId', d.id);"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "B4. GET /api/books?q=9780321125217",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{buyerToken}}"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/api/books?q=9780321125217"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                                    "pm.test('New book is in the catalogue', () => pm.expect(pm.response.json().data.map(b => b.id)).to.include(Number(pm.collectionVariables.get('bookId'))));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "B5. PUT /api/books/{id} by a student (403: admin only)",
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{buyerToken}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"edition\": \"1st\"\n}"
+                        },
+                        "url": "{{baseUrl}}/api/books/{{bookId}}"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('403 Forbidden', () => pm.response.to.have.status(403));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "B6. PUT /api/books/{id} by admin",
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{adminToken}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"edition\": \"1st\"\n}"
+                        },
+                        "url": "{{baseUrl}}/api/books/{{bookId}}"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                                    "pm.test('Edition updated', () => pm.expect(pm.response.json().data.edition).to.eql('1st'));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "B7. DELETE /api/books/{id} by admin",
+                    "request": {
+                        "method": "DELETE",
+                        "header": [
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{adminToken}}"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/api/books/{{bookId}}"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 OK', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "C. Orders (member C)",
+            "item": [
+                {
+                    "name": "C1. POST /api/orders with a meetup (Nominatim: place -> nearest campus point)",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{buyerToken}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"listing_id\": {{listingId}},\n  \"note\": \"Postman test booking\",\n  \"meetup_time\": \"{{meetupTime}}\",\n  \"place\": \"Arau\"\n}"
                         },
                         "url": "{{baseUrl}}/api/orders"
                     },
                     "event": [
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "const t = new Date(Date.now() + 1 * 24 * 3600 * 1000);",
+                                    "t.setHours(15, 0, 0, 0);",
+                                    "pm.collectionVariables.set('meetupTime', t.toISOString());"
+                                ]
+                            }
+                        },
                         {
                             "listen": "test",
                             "script": {
@@ -453,6 +676,7 @@
                                     "pm.test('201 Created', () => pm.response.to.have.status(201));",
                                     "const d = pm.response.json().data;",
                                     "pm.test('Order is booked, paid in cash at the meetup', () => { pm.expect(d.status).to.eql('pending'); pm.expect(d.payment).to.eql('cash_on_meetup'); });",
+                                    "pm.test('Meetup set from the place', () => { pm.expect(d.meetup.from.place).to.include('Arau'); pm.expect(d.meetup.point).to.be.a('string'); });",
                                     "pm.collectionVariables.set('orderId', d.id);"
                                 ]
                             }
@@ -492,7 +716,179 @@
                     ]
                 },
                 {
-                    "name": "C3. POST /api/meetups (Nominatim: place -> nearest campus point)",
+                    "name": "C3. GET /api/orders (my purchases and sales)",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{buyerToken}}"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/api/orders"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                                    "pm.test('Order is in my purchases', () => pm.expect(pm.response.json().data.purchases.map(o => o.id)).to.include(Number(pm.collectionVariables.get('orderId'))));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "C4. GET /api/orders/{id}",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{buyerToken}}"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/api/orders/{{orderId}}"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                                    "pm.test('Returns the order', () => pm.expect(pm.response.json().data.id).to.eql(Number(pm.collectionVariables.get('orderId'))));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "C5. PUT /api/orders/{id} by buyer (403: only seller completes)",
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{buyerToken}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"status\": \"completed\"\n}"
+                        },
+                        "url": "{{baseUrl}}/api/orders/{{orderId}}"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('403 Forbidden', () => pm.response.to.have.status(403));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "C6. DELETE /api/orders/{id} (cancel the booking, the record is kept)",
+                    "request": {
+                        "method": "DELETE",
+                        "header": [
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{buyerToken}}"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/api/orders/{{orderId}}"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                                    "pm.test('Order cancelled', () => pm.expect(pm.response.json().data.status).to.eql('cancelled'));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "C7. POST /api/orders again (the book is available again)",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{buyerToken}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"listing_id\": {{listingId}},\n  \"note\": \"Postman test booking\"\n}"
+                        },
+                        "url": "{{baseUrl}}/api/orders"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                                    "const d = pm.response.json().data;",
+                                    "pm.test('Order is booked, paid in cash at the meetup', () => { pm.expect(d.status).to.eql('pending'); pm.expect(d.payment).to.eql('cash_on_meetup'); });",
+                                    "pm.collectionVariables.set('orderId', d.id);"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "D. Maps & Routes (member D)",
+            "item": [
+                {
+                    "name": "D1. GET /api/meetups/suggest?place=Arau (points sorted by distance)",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{buyerToken}}"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/api/meetups/suggest?place=Arau"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                                    "pm.test('Six campus meetup points', () => pm.expect(pm.response.json().data.points.length).to.eql(6));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "D2. POST /api/meetups (Nominatim: place -> nearest campus point)",
                     "event": [
                         {
                             "listen": "prerequest",
@@ -539,7 +935,7 @@
                     }
                 },
                 {
-                    "name": "C4. GET /api/meetups/{id}/route (OSRM distance + route)",
+                    "name": "D3. GET /api/meetups/{id}/route (OSRM distance + route)",
                     "request": {
                         "method": "GET",
                         "header": [
@@ -566,13 +962,13 @@
                     ]
                 },
                 {
-                    "name": "C5. PUT /api/orders/{id} by buyer (403: only seller completes)",
+                    "name": "D4. PUT /api/meetups/{id} (change the time)",
                     "request": {
                         "method": "PUT",
                         "header": [
                             {
                                 "key": "Authorization",
-                                "value": "Bearer {{buyerToken}}"
+                                "value": "Bearer {{sellerToken}}"
                             },
                             {
                                 "key": "Content-Type",
@@ -581,9 +977,45 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"status\": \"completed\"\n}"
+                            "raw": "{\n  \"meetup_time\": \"{{meetupTime}}\"\n}"
                         },
-                        "url": "{{baseUrl}}/api/orders/{{orderId}}"
+                        "url": "{{baseUrl}}/api/meetups/{{meetupId}}"
+                    },
+                    "event": [
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "const t = new Date(Date.now() + 2 * 24 * 3600 * 1000);",
+                                    "t.setHours(15, 0, 0, 0);",
+                                    "pm.collectionVariables.set('meetupTime', t.toISOString());"
+                                ]
+                            }
+                        },
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                                    "pm.test('Time changed', () => pm.expect(new Date(pm.response.json().data.meetup_time).getTime()).to.eql(new Date(pm.collectionVariables.get('meetupTime')).getTime()));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "D5. DELETE /api/meetups/{id} (the book stays booked)",
+                    "request": {
+                        "method": "DELETE",
+                        "header": [
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{buyerToken}}"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/api/meetups/{{meetupId}}"
                     },
                     "event": [
                         {
@@ -591,14 +1023,19 @@
                             "script": {
                                 "type": "text/javascript",
                                 "exec": [
-                                    "pm.test('403 Forbidden', () => pm.response.to.have.status(403));"
+                                    "pm.test('200 OK', () => pm.response.to.have.status(200));"
                                 ]
                             }
                         }
                     ]
-                },
+                }
+            ]
+        },
+        {
+            "name": "E. Complete, rate and clean up",
+            "item": [
                 {
-                    "name": "C6. PUT /api/orders/{id} by seller (met, cash received)",
+                    "name": "E1. PUT /api/orders/{id} by seller (met, cash received)",
                     "request": {
                         "method": "PUT",
                         "header": [
@@ -631,7 +1068,7 @@
                     ]
                 },
                 {
-                    "name": "C7. PUT /api/orders/{id} by buyer (rate the seller)",
+                    "name": "E2. PUT /api/orders/{id} by buyer (rate the seller)",
                     "request": {
                         "method": "PUT",
                         "header": [
@@ -662,14 +1099,9 @@
                             }
                         }
                     ]
-                }
-            ]
-        },
-        {
-            "name": "D. Clean up",
-            "item": [
+                },
                 {
-                    "name": "D1. DELETE /api/listings/{id}",
+                    "name": "E3. DELETE /api/listings/{id}",
                     "request": {
                         "method": "DELETE",
                         "header": [
@@ -693,7 +1125,7 @@
                     ]
                 },
                 {
-                    "name": "D2. GET deleted listing (404)",
+                    "name": "E4. GET deleted listing (404)",
                     "request": {
                         "method": "GET",
                         "header": [
@@ -717,7 +1149,7 @@
                     ]
                 },
                 {
-                    "name": "D3. Logout seller",
+                    "name": "E5. Logout seller",
                     "request": {
                         "method": "POST",
                         "header": [
@@ -741,13 +1173,37 @@
                     ]
                 },
                 {
-                    "name": "D4. Logout buyer",
+                    "name": "E6. Logout buyer",
                     "request": {
                         "method": "POST",
                         "header": [
                             {
                                 "key": "Authorization",
                                 "value": "Bearer {{buyerToken}}"
+                            }
+                        ],
+                        "url": "{{baseUrl}}/api/logout"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 OK', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "E7. Logout admin",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Authorization",
+                                "value": "Bearer {{adminToken}}"
                             }
                         ],
                         "url": "{{baseUrl}}/api/logout"

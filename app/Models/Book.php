@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\Covers;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -19,6 +20,15 @@ class Book extends Model
     public function listings(): HasMany
     {
         return $this->hasMany(Listing::class);
+    }
+
+    /** Title, author or ISBN (with or without dashes). An empty search returns every book. */
+    public function scopeSearch(Builder $query, string $q): Builder
+    {
+        return $query->when($q !== '', fn ($query) => $query->where(fn ($w) => $w
+            ->where('title', 'like', "%{$q}%")
+            ->orWhere('author', 'like', "%{$q}%")
+            ->orWhere('isbn', 'like', '%' . preg_replace('/[\s-]/', '', $q) . '%')));
     }
 
     public function coverImageUrl(): ?string

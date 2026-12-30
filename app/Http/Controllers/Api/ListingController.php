@@ -13,7 +13,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * Module A (Scan & Listing, member A) and Module B (Catalogue, member B) REST endpoints.
+ * Listings: search and details are Module B (Catalogue, member B);
+ * scan, create, my listings, update and delete are Module A (Scan & Listing, member A).
  */
 class ListingController extends Controller
 {
@@ -65,6 +66,17 @@ class ListingController extends Controller
         return $this->ok($data, $info ? 'Listing with details from Google Books.' : 'Listing found. Google Books has no extra details for this book.');
     }
 
+    /** GET /api/listings/mine  (A: Read) every listing of the logged-in seller, in any status */
+    public function mine(Request $request)
+    {
+        $listings = $request->user()->listings()->with('user')->latest()->get();
+
+        return $this->ok(
+            ListingResource::collection($listings),
+            'You have ' . $listings->count() . ' ' . str('listing')->plural($listings->count()) . '.'
+        );
+    }
+
     /** POST /api/listings/scan  (A: photo -> OCR.space -> Google Books suggestions) */
     public function scan(Request $request, ScanBook $scanBook)
     {
@@ -112,7 +124,7 @@ class ListingController extends Controller
     }
 
     /**
-     * PUT /api/listings/{id}  (B: Update)
+     * PUT /api/listings/{id}  (A: Update)
      * Send "sync": true to refresh the book details from Google Books using the ISBN.
      */
     public function update(ListingRequest $request, Listing $listing, BooksService $books)
@@ -141,7 +153,7 @@ class ListingController extends Controller
         return $this->ok(new ListingResource($listing->fresh()->load('user')), 'Listing updated.');
     }
 
-    /** DELETE /api/listings/{id}  (B: Delete; clears the cached lookup, and the seller's photo via Listing::deleted) */
+    /** DELETE /api/listings/{id}  (A: Delete; clears the cached lookup, and the seller's photo via Listing::deleted) */
     public function destroy(Listing $listing, BooksService $books)
     {
         Gate::authorize('delete', $listing);

@@ -44,10 +44,10 @@ Laravel 12 (PHP 8.2), MySQL, Blade + Bootstrap 5, Leaflet, Laravel Sanctum, PHPU
 | Module | Endpoint | Purpose |
 | --- | --- | --- |
 | Gateway | `POST /api/login`, `POST /api/logout`, `GET /api/me` | Token login |
-| A Scan & Listing | `POST /api/listings/scan`, `POST /api/listings` | Photo to book suggestions; create a listing |
-| B Catalogue | `GET /api/listings?q=&category=`, `GET/PUT/DELETE /api/listings/{id}` | Search, view, update, delete |
-| C Orders | `GET/POST /api/orders`, `GET/PUT /api/orders/{id}`, `POST /api/meetups` | Book, view, complete/cancel/rate, set meetup |
-| D Maps & Routes | `GET /api/meetups/suggest`, `GET /api/meetups/{id}/route` | Suggested meetup points, route |
+| A Scan & Listing | `POST /api/listings/scan`, `POST /api/listings`, `GET /api/listings/mine`, `PUT/DELETE /api/listings/{id}` | Photo to book suggestions; create, view, update and delete my own listings |
+| B Catalogue | `GET /api/listings?q=&category=`, `GET /api/listings/{id}`, `GET/POST /api/books`, `PUT/DELETE /api/books/{id}` | Search listings; view and add catalogue books (update and delete are for admins only) |
+| C Orders | `GET/POST /api/orders`, `GET/PUT/DELETE /api/orders/{id}` | Book (with an optional meetup), view, complete/rate, cancel |
+| D Maps & Routes | `GET /api/meetups/suggest`, `GET /api/meetups/{id}/route`, `POST /api/meetups`, `PUT/DELETE /api/meetups/{id}` | Suggested meetup points and route; set, change and remove a meetup |
 
 ## User guide
 

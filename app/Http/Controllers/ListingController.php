@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 
 /**
- * Module A (Scan & Listing) + seller side of Module B (Catalogue) for the website.
+ * Module A (Scan & Listing) for the website, including the seller's own listings.
  */
 class ListingController extends Controller
 {

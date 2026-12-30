@@ -43,7 +43,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/listings/book-details', [ListingController::class, 'bookDetails'])
         ->middleware('throttle:30,1')->name('listings.book-details');
 
-    // Module B: Catalogue (seller side)
+    // Module A: My listings (seller side)
     Route::get('/my-listings', [ListingController::class, 'mine'])->name('listings.mine');
     Route::get('/listings/{listing}/edit', [ListingController::class, 'edit'])->name('listings.edit');
     Route::put('/listings/{listing}', [ListingController::class, 'update'])->name('listings.update');
