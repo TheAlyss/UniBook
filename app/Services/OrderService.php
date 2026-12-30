@@ -113,7 +113,8 @@ class OrderService
             'name' => $point['name'],
             'lat' => $point['lat'],
             'lng' => $point['lng'],
-            'meetup_time' => Carbon::parse($data['meetup_time']),
+            // A client may send any time zone; UniBook saves and shows Malaysian time.
+            'meetup_time' => Carbon::parse($data['meetup_time'])->setTimezone(config('app.timezone')),
             'from_place' => $from['name'] ?? null,
             'from_lat' => $from['lat'] ?? null,
             'from_lng' => $from['lng'] ?? null,

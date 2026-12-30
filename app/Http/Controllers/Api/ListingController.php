@@ -117,7 +117,8 @@ class ListingController extends Controller
         $book = $lookup->rememberListing($data, $match, $request->input('book_source'), $request->integer('book_id') ?: null);
         $listing = $request->user()->listings()->create($data + ['book_id' => $book?->id]);
 
-        return $this->ok(new ListingResource($listing->load('user')), 'Listing created.', 201);
+        // refresh(): "status" gets its default value (available) from the database.
+        return $this->ok(new ListingResource($listing->refresh()->load('user')), 'Listing created.', 201);
     }
 
     /**

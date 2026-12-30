@@ -170,7 +170,9 @@ class ApiCrudTest extends TestCase
         $this->postJson('/api/listings', [
             'isbn' => '9781449358068', 'title' => 'REST book (cheap!)', 'book_source' => 'manual',
             'category' => 'Textbook', 'price' => 30, 'condition' => 'Good',
-        ])->assertCreated()->assertJsonPath('data.title', 'REST book (cheap!)');
+        ])->assertCreated()
+            ->assertJsonPath('data.title', 'REST book (cheap!)')
+            ->assertJsonPath('data.status', 'available');
 
         $book = Book::sole();
         $this->assertSame(['RESTful Web APIs', 'google_books'], [$book->title, $book->source]);
@@ -375,6 +377,18 @@ class ApiCrudTest extends TestCase
         // Same trip: the saved road distance is kept, so OSRM is not needed.
         $this->assertSame([3014, 276], [$meetup->distance_m, $meetup->duration_s]);
         Http::assertNothingSent();
+    }
+
+    public function test_meetup_time_is_kept_in_malaysian_time(): void
+    {
+        $order = $this->makeOrder();
+        Sanctum::actingAs($order->buyer);
+        $day = now()->addDays(2)->format('Y-m-d');
+
+        // 02:00 UTC is 10:00 in Malaysia.
+        $this->postJson('/api/meetups', ['order_id' => $order->id, 'meetup_point' => 'mosque', 'meetup_time' => "{$day}T02:00:00Z"])
+            ->assertCreated()
+            ->assertJsonPath('data.meetup_time', "{$day}T10:00:00+08:00");
     }
 
     public function test_put_meetups_with_a_new_point_gets_a_new_road_distance(): void
