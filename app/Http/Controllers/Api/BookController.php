@@ -8,6 +8,7 @@ use App\Http\Resources\BookResource;
 use App\Models\Book;
 use App\Services\BookLookupService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -36,7 +37,8 @@ class BookController extends Controller
 
     /**
      * POST /api/books  (B: Create, Google Books -> Open Library)
-     * With an ISBN, missing details are filled by the book lookup.
+     * With an ISBN, the details come from the book lookup, because the book is saved under that
+     * source's name. The student's own values are used only for what the source does not know.
      * A book that is already in the catalogue is returned with 200 instead of being added twice.
      */
     public function store(BookRequest $request, BookLookupService $lookup)
@@ -50,15 +52,12 @@ class BookController extends Controller
             if ($match) {
                 $source = $match['source_key'];
                 $bookId = $match['book_id'] ?? null;
-                $data = array_filter($data, 'filled') + [
-                    'title' => $match['title'],
-                    'author' => $match['author'] ?? null,
-                    'edition' => $match['edition'] ?? null,
-                    'publisher' => $match['publisher'] ?? null,
-                    'published_year' => $match['published_year'] ?? null,
-                    'cover_url' => $match['cover_path'] ?? $match['cover_url'] ?? null,
-                    'cover_source' => $match['cover_source'] ?? null,
-                ];
+                $found = array_filter(Arr::only($match, ['title', 'author', 'edition', 'publisher', 'published_year']), 'filled');
+                // A cover and its source always go together: the student's own cover, or the one found.
+                $cover = filled($data['cover_url'] ?? null)
+                    ? ['cover_url' => $data['cover_url'], 'cover_source' => $data['cover_source'] ?? null]
+                    : ['cover_url' => $match['cover_path'] ?? $match['cover_url'] ?? null, 'cover_source' => $match['cover_source'] ?? null];
+                $data = $found + $cover + $data;
             }
         }
         if (empty($data['title'])) {

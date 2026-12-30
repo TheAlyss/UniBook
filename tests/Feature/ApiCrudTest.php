@@ -35,14 +35,15 @@ class ApiCrudTest extends TestCase
         ]);
     }
 
-    private function fakeGoogleBook(): void
+    private function fakeGoogleBook(?string $cover = null): void
     {
         Http::fake(['www.googleapis.com/*' => Http::response(['items' => [['volumeInfo' => [
             'title' => 'RESTful Web APIs',
             'authors' => ['Leonard Richardson'],
             'publisher' => "O'Reilly Media",
             'industryIdentifiers' => [['type' => 'ISBN_13', 'identifier' => '9781449358068']],
-        ]]]])]);
+            'imageLinks' => $cover ? ['thumbnail' => $cover] : [],
+        ]]]]), 'covers.openlibrary.org/*' => Http::response('', 404)]);
     }
 
     /** Nominatim answers with the position of the given campus meetup point; OSRM is down. */
@@ -115,6 +116,39 @@ class ApiCrudTest extends TestCase
             ->assertJsonPath('data.source', 'google_books');
 
         $this->assertDatabaseHas('books', ['isbn' => '9781449358068', 'author' => 'Leonard Richardson']);
+    }
+
+    public function test_post_books_keeps_the_google_title_when_a_different_title_is_sent(): void
+    {
+        $this->fakeGoogleBook();
+        Sanctum::actingAs(User::factory()->create());
+
+        // "edition" is unknown to Google Books, so the student's value is used for it.
+        $this->postJson('/api/books', ['isbn' => '9781449358068', 'title' => 'Wrong title', 'author' => 'Nobody', 'edition' => '1st Edition'])
+            ->assertCreated()
+            ->assertJsonPath('data.title', 'RESTful Web APIs')
+            ->assertJsonPath('data.author', 'Leonard Richardson')
+            ->assertJsonPath('data.edition', '1st Edition')
+            ->assertJsonPath('data.source', 'google_books');
+    }
+
+    public function test_post_books_keeps_a_cover_and_its_source_together(): void
+    {
+        $this->fakeGoogleBook('http://books.google.com/cover.jpg');
+        Sanctum::actingAs(User::factory()->create());
+
+        // The student's own cover is not labelled as a Google Books cover.
+        $this->postJson('/api/books', ['isbn' => '9781449358068', 'cover_url' => 'https://example.com/my-cover.jpg'])
+            ->assertCreated()
+            ->assertJsonPath('data.cover_url', 'https://example.com/my-cover.jpg')
+            ->assertJsonPath('data.cover_source', null);
+
+        // Without an own cover, the Google Books cover keeps its own label.
+        Book::query()->delete();
+        $this->postJson('/api/books', ['isbn' => '9781449358068', 'cover_source' => 'seller_photo'])
+            ->assertCreated()
+            ->assertJsonPath('data.cover_url', 'https://books.google.com/cover.jpg')
+            ->assertJsonPath('data.cover_source', 'google_books');
     }
 
     public function test_post_books_does_not_add_the_same_book_twice(): void
@@ -286,6 +320,7 @@ class ApiCrudTest extends TestCase
     public function test_put_meetups_changes_only_the_time(): void
     {
         $order = $this->makeOrder(withMeetup: true);
+        $order->meetup->update(['distance_m' => 3014, 'duration_s' => 276]);
         Http::fake(['router.project-osrm.org/*' => Http::response([], 500)]);
         Sanctum::actingAs($order->buyer);
         $time = now()->addDays(3)->startOfHour();
@@ -296,7 +331,39 @@ class ApiCrudTest extends TestCase
             ->assertJsonPath('data.point', 'library')
             ->assertJsonPath('data.from.lat', 6.44);
 
-        $this->assertTrue($time->equalTo($order->meetup->fresh()->meetup_time));
+        $meetup = $order->meetup->fresh();
+        $this->assertTrue($time->equalTo($meetup->meetup_time));
+        // Same trip: the saved road distance is kept, so OSRM is not needed.
+        $this->assertSame([3014, 276], [$meetup->distance_m, $meetup->duration_s]);
+        Http::assertNothingSent();
+    }
+
+    public function test_put_meetups_with_a_new_point_gets_a_new_road_distance(): void
+    {
+        $order = $this->makeOrder(withMeetup: true);
+        $order->meetup->update(['distance_m' => 3014, 'duration_s' => 276]);
+        Http::fake(['router.project-osrm.org/*' => Http::response(['routes' => [['distance' => 1500.4, 'duration' => 120.2, 'geometry' => ['coordinates' => []]]]])]);
+        Sanctum::actingAs($order->buyer);
+
+        $this->putJson("/api/meetups/{$order->meetup->id}", ['meetup_point' => 'mosque'])
+            ->assertOk()
+            ->assertJsonPath('data.point', 'mosque');
+
+        $meetup = $order->meetup->fresh();
+        $this->assertSame([1500, 120], [$meetup->distance_m, $meetup->duration_s]);
+    }
+
+    public function test_put_meetups_asks_osrm_again_when_the_road_distance_was_never_found(): void
+    {
+        $order = $this->makeOrder(withMeetup: true);
+        $order->meetup->update(['distance_m' => 1373, 'duration_s' => null]); // straight line, OSRM was down
+        Http::fake(['router.project-osrm.org/*' => Http::response(['routes' => [['distance' => 3014, 'duration' => 276, 'geometry' => ['coordinates' => []]]]])]);
+        Sanctum::actingAs($order->buyer);
+
+        $this->putJson("/api/meetups/{$order->meetup->id}", ['meetup_time' => now()->addDays(3)->toIso8601String()])->assertOk();
+
+        $meetup = $order->meetup->fresh();
+        $this->assertSame([3014, 276], [$meetup->distance_m, $meetup->duration_s]);
     }
 
     public function test_put_meetups_with_a_new_place_picks_the_nearest_point(): void

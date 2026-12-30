@@ -94,7 +94,19 @@ class OrderService
         $point = $this->maps->meetupPoint($key)
             ?? throw new OrderException('Please choose a valid meetup point.', 422);
 
-        $route = $from ? $this->maps->route($from['lat'], $from['lng'], $point['lat'], $point['lng']) : null;
+        // Same trip as the saved meetup (e.g. only the time changed): keep its road distance,
+        // so a failed OSRM call cannot replace it with a straight line.
+        $saved = $order->meetup;
+        $sameTrip = $from && $saved?->hasOrigin() && $saved->duration_s !== null
+            && $saved->point === $point['key']
+            && round($saved->from_lat, 7) === round($from['lat'], 7)
+            && round($saved->from_lng, 7) === round($from['lng'], 7);
+
+        $route = match (true) {
+            $from === null => null,
+            $sameTrip => $saved->only('distance_m', 'duration_s'),
+            default => $this->maps->route($from['lat'], $from['lng'], $point['lat'], $point['lng']),
+        };
 
         $meetup = Meetup::updateOrCreate(['order_id' => $order->id], [
             'point' => $point['key'],
